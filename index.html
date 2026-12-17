@@ -117,6 +117,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
   </label>
 
   <label class="chk"><input id="clean" type="checkbox" checked><span>Sayfayı temizle<span class="hint">Gölgeyi, ışık lekelerini ve arka sayfadan geçen yazıları siler; zemini beyaz yapar. Tüm sayfalara uygulanır.</span></span></label>
+  <label class="chk"><input id="crop" type="checkbox" checked><span>Kenarları kırp<span class="hint">Spiral teli, masayı ve sayfa dışında kalan her şeyi keser; sayfaya düz beyaz kenar boşluğu ekler.</span></span></label>
 
   <label class="f">Çözünürlük
     <select id="maxw">
@@ -161,8 +162,8 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const S={mode:'color',maxW:2000,q:75,page:'fit',name:'kitap'};
 try{Object.assign(S,JSON.parse(localStorage.getItem('sayfa2pdf')||'{}'))}catch(e){}
 if(S.mode!=='gray')S.mode='color';
-S.clean=true;
-const store=()=>{try{const{clean,...o}=S;localStorage.setItem('sayfa2pdf',JSON.stringify(o))}catch(e){}};
+S.clean=true;S.crop=true;
+const store=()=>{try{const{clean,crop,...o}=S;localStorage.setItem('sayfa2pdf',JSON.stringify(o))}catch(e){}};
 let items=[],uid=0,pdfBlob=null,dl=null,busy=false;
 const inClaude=()=>!!(window.claude&&typeof window.claude.use==='function');
 const fileName=()=>((S.name||'kitap').trim().replace(/[\\/:*?"<>|]+/g,'-').replace(/\.pdf$/i,'')||'kitap')+'.pdf';
@@ -172,7 +173,8 @@ $('#mode').value=S.mode;$('#maxw').value=String(S.maxW);$('#q').value=S.q;$('#fn
 document.querySelector(`input[name=pg][value=${S.page==='a4'?'a4':'fit'}]`).checked=true;
 const showQ=()=>{$('#qv').textContent='%'+S.q+(S.q<60?' · küçük dosya':S.q>85?' · büyük dosya':'')};showQ();
 const stale=()=>{pdfBlob=null;$('#res').hidden=true};
-$('#clean').checked=S.clean;
+$('#clean').checked=S.clean;$('#crop').checked=S.crop;
+$('#crop').onchange=e=>{S.crop=e.target.checked;stale();refreshThumbs()};
 $('#clean').onchange=e=>{S.clean=e.target.checked;stale();refreshThumbs()};
 $('#mode').onchange=e=>{S.mode=e.target.value;store();stale();refreshThumbs()};
 $('#maxw').onchange=e=>{S.maxW=+e.target.value;store();stale()};
@@ -249,7 +251,51 @@ function cleanPage(c,sw,sh,d,mode){
     else{const m=L>=.999?0:(1-f)/(1-L);d[i]=255*(1-(1-r)*m);d[i+1]=255*(1-(1-g)*m);d[i+2]=255*(1-(1-b)*m)}  }
 }
 
-function process(src,w,h,rot,maxSide,mode,clean){
+/* Kenar kırpma: kenara değen koyu alanlar (spiral tel, masa, ekran çubukları) silinir,
+   kalan içeriğin çevresi kesilir ve sayfaya düz beyaz kenar boşluğu eklenir. */
+function dilate(m,W,H,R){
+  const t=new Uint8Array(m.length),o=new Uint8Array(m.length);
+  for(let y=0;y<H;y++){const r=y*W;let run=-1e9;
+    for(let x=0;x<W;x++){if(m[r+x])run=x;t[r+x]=x-run<=R?1:0}
+    run=1e9;for(let x=W-1;x>=0;x--){if(m[r+x])run=x;if(run-x<=R)t[r+x]=1}}
+  for(let x=0;x<W;x++){let run=-1e9;
+    for(let y=0;y<H;y++){if(t[y*W+x])run=y;o[y*W+x]=y-run<=R?1:0}
+    run=1e9;for(let y=H-1;y>=0;y--){if(t[y*W+x])run=y;if(run-y<=R)o[y*W+x]=1}}
+  return o;
+}
+function cropPage(c){
+  const W=c.width,H=c.height,n=W*H,x=c.getContext('2d',{willReadFrequently:true});
+  const img=x.getImageData(0,0,W,H),d=img.data,lum=new Uint8Array(n),dark=new Uint8Array(n);
+  for(let i=0,j=0;j<n;i+=4,j++){const L=(d[i]*77+d[i+1]*150+d[i+2]*29)>>8;lum[j]=L;dark[j]=L<150&&Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2])<45?1:0}
+  /* kenardan başlayıp koyu piksellere yayıl */
+  const rem=new Uint8Array(n),st=new Int32Array(n);let sp=0;
+  const push=j=>{if(dark[j]&&!rem[j]){rem[j]=1;st[sp++]=j}};
+  /* kenar şeridi: kenara çok yakın ama tam değmeyen tel halkalarını da yakala */
+  const B=Math.max(2,Math.round(Math.max(W,H)*.012));
+  for(let y=0;y<H;y++)for(let q=0;q<W;q++)if(q<B||q>=W-B||y<B||y>=H-B)push(y*W+q);
+  while(sp){const j=st[--sp],y=(j/W)|0,xx=j-y*W;
+    for(let dy=-1;dy<=1;dy++){const y2=y+dy;if(y2<0||y2>=H)continue;
+      for(let dx=-1;dx<=1;dx++){const x2=xx+dx;if(x2<0||x2>=W)continue;push(y2*W+x2)}}}
+  const gone=dilate(rem,W,H,Math.max(2,Math.round(Math.max(W,H)/200)));
+  for(let i=0,j=0;j<n;i+=4,j++)if(gone[j]){d[i]=d[i+1]=d[i+2]=255;lum[j]=255}
+  x.putImageData(img,0,0);
+  /* içerik sınırları: tek tük noktaları sayma */
+  const cols=new Uint32Array(W),rows=new Uint32Array(H);
+  for(let y=0,j=0;y<H;y++)for(let q=0;q<W;q++,j++){
+    const i=j*4,mx=Math.max(d[i],d[i+1],d[i+2]),mn=Math.min(d[i],d[i+1],d[i+2]);
+    if(lum[j]<200||mx-mn>45){cols[q]++;rows[y]++}}
+  const cMin=Math.max(3,H*.004),rMin=Math.max(3,W*.004);
+  let x0=0,x1=W-1,y0=0,y1=H-1;
+  while(x0<W&&cols[x0]<cMin)x0++;while(x1>x0&&cols[x1]<cMin)x1--;
+  while(y0<H&&rows[y0]<rMin)y0++;while(y1>y0&&rows[y1]<rMin)y1--;
+  const bw=x1-x0+1,bh=y1-y0+1;
+  if(bw<W*.3||bh<H*.3)return c;
+  const m=Math.round(Math.max(bw,bh)*.04),o=canvas(bw+2*m,bh+2*m),ox=o.getContext('2d');
+  ox.fillStyle='#fff';ox.fillRect(0,0,o.width,o.height);ox.drawImage(c,x0,y0,bw,bh,m,m,bw,bh);
+  c.width=c.height=1;return o;
+}
+
+function process(src,w,h,rot,maxSide,mode,clean,crop){
   const s=Math.min(1,maxSide/Math.max(w,h));
   const base=shrink(src,w,h,w*s,h*s);
   const sw=rot%180?base.height:base.width,sh=rot%180?base.width:base.height;
@@ -264,7 +310,7 @@ function process(src,w,h,rot,maxSide,mode,clean){
     else for(let i=0;i<d.length;i+=4){d[i]=(d[i]-lo)*k;d[i+1]=(d[i+1]-lo)*k;d[i+2]=(d[i+2]-lo)*k}
   }
   x.putImageData(img,0,0);
-  return c;
+  return crop?cropPage(c):c;
 }
 
 /* --- liste --- */
@@ -285,7 +331,7 @@ async function queueThumbs(){
   thumbing=false;
   if(items.some(i=>!i.base&&!i.err))queueThumbs();
 }
-function drawThumb(it){if(!it.base)return;it.view=process(it.base,it.base.width,it.base.height,it.rot,520,S.mode,S.clean);const pv=document.querySelector(`[data-id="${it.id}"] .pv`);if(pv)mountView(pv,it)}
+function drawThumb(it){if(!it.base)return;it.view=process(it.base,it.base.width,it.base.height,it.rot,520,S.mode,S.clean,S.crop);const pv=document.querySelector(`[data-id="${it.id}"] .pv`);if(pv)mountView(pv,it)}
 function mountView(pv,it){pv.querySelector('canvas,.wait')?.remove();if(it.view)pv.appendChild(it.view);else{const s=document.createElement('span');s.className='wait';s.textContent=it.err?'Açılamadı':'Hazırlanıyor…';pv.appendChild(s)}}
 async function refreshThumbs(){for(const it of items){drawThumb(it);await new Promise(r=>setTimeout(r,0))}}
 
@@ -370,7 +416,7 @@ $('#go').onclick=async()=>{
       pt.textContent=`Sayfa ${k+1} / ${list.length} işleniyor…`;bar.style.width=(k/list.length*100)+'%';
       await new Promise(r=>setTimeout(r,0));
       const it=list[k];raw+=it.file.size;
-      const b=await load(it.file);const c=process(b.src,b.w,b.h,it.rot,S.maxW,S.mode,S.clean);b.close();
+      const b=await load(it.file);const c=process(b.src,b.w,b.h,it.rot,S.maxW,S.mode,S.clean,S.crop);b.close();
       const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',S.q/100));
       pages.push({w:c.width,h:c.height,jpg:new Uint8Array(await blob.arrayBuffer())});c.width=c.height=1;
     }
