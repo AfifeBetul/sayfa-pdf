@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sayfadan PDF'e</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sakin, pratik bir masa aracı; az söz, net düğmeler.
+   IDEA: ciltçi tezgâhı — fotoğraflar sırayla dizilmiş forma sayfaları gibi durur.
+   PICTURE: aracın kendisi; boşken açık kitap ve vizör köşeleri çizimi.
+   COLOUR and TYPE: beyaz zemin, mürekkep, bordo cilt bezi vurgusu; Literata başlık, Inter gövde.
+   LAYOUT: solda ayar ve işlem paneli, sağda sayfa ızgarası; 860px altında üst üste. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#141416);--panel:light-dark(#f3f2ef,#1d1d21);--ink:light-dark(#17171c,#ecebe8);
+--mute:light-dark(#5f5e66,#a3a2aa);--line:light-dark(#dcdad4,#34343a);--acc:light-dark(#7d1d2c,#e0788a);
+--accink:light-dark(#ffffff,#1a0b0e);--card:light-dark(#ffffff,#232328);--shadow:light-dark(rgba(20,20,30,.08),rgba(0,0,0,.4))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1{font:600 clamp(30px,4.4vw,44px)/1.05 Literata,Georgia,serif;margin:0 0 8px;text-wrap:balance}
+.top{padding:clamp(24px,3.5vw,48px) max(5vw,16px) 18px;max-width:1340px;margin:auto}
+.top p{margin:0;color:var(--mute);max-width:62ch}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:28px;padding:10px max(5vw,16px) 56px;max-width:1340px;margin:auto;align-items:start}
+aside{background:var(--panel);border-radius:14px;padding:20px;position:sticky;top:16px;display:grid;gap:18px}
+label.f{display:grid;gap:6px;font-weight:500;font-size:15px}
+.hint{font-size:13px;color:var(--mute);font-weight:400}
+select,input[type=text]{font:inherit;font-size:16px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg label{display:flex;align-items:center;justify-content:center;min-height:44px;cursor:pointer;font-size:15px;background:var(--bg)}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg input:checked+span{color:var(--accink)}.seg label:has(input:checked){background:var(--acc)}
+.seg label:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:-4px}
+button,.btn{font:inherit;font-weight:600;min-height:46px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:center}
+button:focus-visible,.btn:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.pri{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}
+.chk{display:flex;gap:12px;align-items:flex-start;font-weight:500;font-size:15px;cursor:pointer;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px}
+.chk input{width:22px;height:22px;margin:1px 0 0;accent-color:var(--acc);flex:none}
+.chk>span{display:grid;gap:3px}
+.adds{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bar{height:8px;background:var(--line);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.out{display:grid;gap:10px;font-size:15px}.out b{font-variant-numeric:tabular-nums}
+.head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.head h2{font:600 22px/1.2 Literata,Georgia,serif;margin:0}
+.head .tools{display:flex;gap:8px;flex-wrap:wrap}.head button{min-height:44px;font-weight:500;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:8px;box-shadow:0 2px 10px var(--shadow)}
+.card.drag{opacity:.4}.card.over{outline:2px dashed var(--acc);outline-offset:3px}
+.pv{aspect-ratio:3/4;display:grid;place-items:center;background:var(--panel);border-radius:6px;overflow:hidden;position:relative}
+.pv canvas{max-width:100%;max-height:100%;display:block;box-shadow:0 1px 4px var(--shadow)}
+.pv .no{position:absolute;top:6px;left:6px;background:var(--acc);color:var(--accink);font-weight:600;font-size:13px;border-radius:6px;padding:1px 8px}
+.pv .wait{color:var(--mute);font-size:13px}
+.nm{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acts{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.acts button{min-height:44px;padding:0;font-size:18px;font-weight:500;border-radius:8px}
+.empty{border:2px dashed var(--line);border-radius:16px;padding:clamp(24px,5vw,56px);display:grid;place-items:center;gap:14px;text-align:center;min-height:440px}
+.empty.over,.drop.over{border-color:var(--acc);background:var(--panel)}
+.empty svg{width:min(340px,80%);height:auto}
+.empty p{margin:0;color:var(--mute);max-width:42ch}
+.note{font-size:13px;color:var(--mute);margin:0}
+.err{color:var(--acc);font-size:14px;margin:0}
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}aside{position:static;order:1}main{order:2}}
+@media(max-width:420px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Kitap sayfalarından PDF</h1>
+  <p>Sayfaların fotoğraflarını ekle, sırasını düzenle. Her fotoğraf temizlenir, küçültülür ve PDF'te tek bir sayfa olur. Fotoğraflar cihazından hiçbir yere gönderilmez.</p>
+</header>
+
+<div class="wrap">
+<main>
+  <div class="head">
+    <h2 id="cnt">Sayfalar</h2>
+    <div class="tools">
+      <button id="sortName" type="button">Dosya adına göre sırala</button>
+      <button id="rotAll" type="button">Hepsini döndür</button>
+      <button id="clear" type="button">Tümünü temizle</button>
+    </div>
+  </div>
+  <div id="empty" class="empty drop">
+    <svg viewBox="0 0 340 210" aria-hidden="true">
+      <path d="M170 40 C130 22 70 20 28 30 V182 C70 172 130 174 170 192Z" fill="var(--panel)" stroke="var(--line)" stroke-width="2"/>
+      <path d="M170 40 C210 22 270 20 312 30 V182 C270 172 210 174 170 192Z" fill="var(--card)" stroke="var(--line)" stroke-width="2"/>
+      <g stroke="var(--mute)" stroke-width="3" stroke-linecap="round" opacity=".45">
+        <path d="M50 58h96M50 76h96M50 94h88M50 112h96M50 130h70"/>
+        <path d="M194 58h96M194 76h96M194 94h80M194 112h96M194 130h92M194 148h60"/>
+      </g>
+      <g fill="none" stroke="var(--acc)" stroke-width="5" stroke-linecap="round">
+        <path d="M180 14h-22v22"/><path d="M296 14h22v22"/><path d="M180 202h-22v-22"/><path d="M296 202h22v-22"/>
+      </g>
+      <path d="M170 40V192" stroke="var(--line)" stroke-width="2"/>
+    </svg>
+    <p>Fotoğrafları buraya sürükle ya da yandaki düğmelerle ekle. Her sayfayı karşıdan, düz ve aydınlık bir yerde çekersen sonuç daha temiz olur.</p>
+  </div>
+  <div id="grid" class="grid" hidden></div>
+</main>
+
+<aside>
+  <div class="adds">
+    <label class="btn pri">Fotoğraf çek<input id="cam" type="file" accept="image/*" capture="environment"></label>
+    <label class="btn">Galeriden seç<input id="pick" type="file" accept="image/*" multiple></label>
+  </div>
+
+  <label class="f">Görünüm
+    <select id="mode">
+      <option value="color">Renkli</option>
+      <option value="gray">Gri tonlama</option>
+    </select>
+  </label>
+
+  <label class="chk"><input id="clean" type="checkbox" checked><span>Sayfayı temizle<span class="hint">Gölgeyi, ışık lekelerini ve arka sayfadan geçen yazıları siler; zemini beyaz yapar. Tüm sayfalara uygulanır.</span></span></label>
+
+  <label class="f">Çözünürlük
+    <select id="maxw">
+      <option value="1400">Küçük dosya · 1400 px</option>
+      <option value="2000">Dengeli · 2000 px</option>
+      <option value="2800">Yüksek · 2800 px</option>
+    </select>
+  </label>
+
+  <label class="f">Sıkıştırma kalitesi <span class="hint" id="qv"></span>
+    <input id="q" type="range" min="40" max="95" step="5">
+  </label>
+
+  <div class="f" style="display:grid;gap:6px;font-weight:500;font-size:15px">Sayfa boyutu
+    <div class="seg" role="radiogroup" aria-label="Sayfa boyutu">
+      <label><input type="radio" name="pg" value="fit"><span>Fotoğrafa göre</span></label>
+      <label><input type="radio" name="pg" value="a4"><span>A4</span></label>
+    </div>
+  </div>
+
+  <label class="f">Dosya adı
+    <input id="fname" type="text" value="kitap" autocomplete="off">
+  </label>
+
+  <button id="go" class="pri" type="button" disabled>PDF oluştur</button>
+  <div id="prog" class="out" hidden>
+    <div class="bar"><i id="barI"></i></div>
+    <span id="progT" class="note"></span>
+  </div>
+  <div id="res" class="out" hidden>
+    <span id="resT"></span>
+    <button id="save" class="pri" type="button">PDF'i indir</button>
+    <p id="saveMsg" class="note"></p>
+  </div>
+</aside>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const S={mode:'color',maxW:2000,q:75,page:'fit',name:'kitap'};
+try{Object.assign(S,JSON.parse(localStorage.getItem('sayfa2pdf')||'{}'))}catch(e){}
+if(S.mode!=='gray')S.mode='color';
+S.clean=true;
+const store=()=>{try{const{clean,...o}=S;localStorage.setItem('sayfa2pdf',JSON.stringify(o))}catch(e){}};
+let items=[],uid=0,pdfBlob=null,dl=null,busy=false;
+const inClaude=()=>!!(window.claude&&typeof window.claude.use==='function');
+const fileName=()=>((S.name||'kitap').trim().replace(/[\\/:*?"<>|]+/g,'-').replace(/\.pdf$/i,'')||'kitap')+'.pdf';
+
+/* --- ayarlar --- */
+$('#mode').value=S.mode;$('#maxw').value=String(S.maxW);$('#q').value=S.q;$('#fname').value=S.name;
+document.querySelector(`input[name=pg][value=${S.page==='a4'?'a4':'fit'}]`).checked=true;
+const showQ=()=>{$('#qv').textContent='%'+S.q+(S.q<60?' · küçük dosya':S.q>85?' · büyük dosya':'')};showQ();
+const stale=()=>{pdfBlob=null;$('#res').hidden=true};
+$('#clean').checked=S.clean;
+$('#clean').onchange=e=>{S.clean=e.target.checked;stale();refreshThumbs()};
+$('#mode').onchange=e=>{S.mode=e.target.value;store();stale();refreshThumbs()};
+$('#maxw').onchange=e=>{S.maxW=+e.target.value;store();stale()};
+$('#q').oninput=e=>{S.q=+e.target.value;showQ();store();stale()};
+$('#fname').oninput=e=>{S.name=e.target.value;store()};
+for(const r of document.querySelectorAll('input[name=pg]'))r.onchange=e=>{S.page=e.target.value;store();stale()};
+
+/* --- görüntü yükleme --- */
+async function load(file){
+  try{const b=await createImageBitmap(file,{imageOrientation:'from-image'});return{src:b,w:b.width,h:b.height,close:()=>b.close()}}catch(e){}
+  const url=URL.createObjectURL(file);
+  try{const im=new Image();im.decoding='async';im.src=url;await im.decode();return{src:im,w:im.naturalWidth,h:im.naturalHeight,close:()=>{}}}
+  finally{URL.revokeObjectURL(url)}
+}
+function canvas(w,h){const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c}
+/* kademeli küçültme: büyük fotoğraflarda daha keskin sonuç */
+function shrink(src,w,h,tw,th){
+  let cur=src,cw=w,ch=h;
+  while(cw>tw*2&&ch>th*2){const c=canvas(cw/2,ch/2),x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(cur,0,0,c.width,c.height);cur=c;cw=c.width;ch=c.height}
+  const c=canvas(tw,th),x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(cur,0,0,c.width,c.height);return c;
+}
+const lumOf=d=>{const n=d.length/4,L=new Uint8ClampedArray(n);for(let i=0,j=0;j<n;i+=4,j++)L[j]=(d[i]*77+d[i+1]*150+d[i+2]*29)>>8;return L};
+function pct(L,p){const h=new Uint32Array(256);for(let i=0;i<L.length;i++)h[L[i]]++;const t=L.length*p;let a=0;for(let v=0;v<256;v++){a+=h[v];if(a>=t)return v}return 255}
+
+/* Sayfa temizleme:
+   1) kâğıdın rengini/aydınlığını yerel olarak tahmin et (küçük kopyada yazıyı silen genişletme),
+   2) her kanalı bu zemine böl: gölge, sarı ışık, renk kayması gider, kâğıt beyaz olur,
+   3) mürekkep modeli ile ton eğrisi: soluk izler (arkadan geçen yazı, leke) beyaza,
+      yazı siyaha gider; renkli çizimlerin tonu korunur. */
+function cleanPage(c,sw,sh,d,mode){
+  const cell=Math.max(3,Math.round(Math.max(sw,sh)/90));
+  const bw=Math.max(8,Math.round(sw/cell)),bh=Math.max(8,Math.round(sh/cell));
+  const sc=canvas(bw,bh),sx=sc.getContext('2d',{willReadFrequently:true});sx.imageSmoothingQuality='high';sx.drawImage(c,0,0,bw,bh);
+  const si=sx.getImageData(0,0,bw,bh);let A=si.data;
+  for(let it=0;it<5;it++){const N=new Uint8ClampedArray(A.length);
+    for(let yy=0;yy<bh;yy++)for(let xx=0;xx<bw;xx++){let best=-1,bi=0;
+      for(let dy=-1;dy<=1;dy++){const y2=yy+dy;if(y2<0||y2>=bh)continue;for(let dx=-1;dx<=1;dx++){const x2=xx+dx;if(x2<0||x2>=bw)continue;
+        const q=(y2*bw+x2)*4,v=A[q]*77+A[q+1]*150+A[q+2]*29;if(v>best){best=v;bi=q}}}
+      const o=(yy*bw+xx)*4;N[o]=A[bi];N[o+1]=A[bi+1];N[o+2]=A[bi+2];N[o+3]=255}
+    A=N}
+  /* yumuşatma: zemin geçişleri yamalı görünmesin */
+  for(let it=0;it<2;it++){const N=new Uint8ClampedArray(A.length);
+    for(let yy=0;yy<bh;yy++)for(let xx=0;xx<bw;xx++){let r=0,g=0,b=0,n=0;
+      for(let dy=-1;dy<=1;dy++){const y2=yy+dy;if(y2<0||y2>=bh)continue;for(let dx=-1;dx<=1;dx++){const x2=xx+dx;if(x2<0||x2>=bw)continue;const q=(y2*bw+x2)*4;r+=A[q];g+=A[q+1];b+=A[q+2];n++}}
+      const o=(yy*bw+xx)*4;N[o]=r/n;N[o+1]=g/n;N[o+2]=b/n;N[o+3]=255}
+    A=N}
+  si.data.set(A);sx.putImageData(si,0,0);
+  const bc=canvas(sw,sh),bx=bc.getContext('2d',{willReadFrequently:true});bx.imageSmoothingQuality='high';bx.drawImage(sc,0,0,sw,sh);
+  const bd=bx.getImageData(0,0,sw,sh).data;bc.width=bc.height=1;
+  const lo=.45,hi=.92,span=hi-lo,gray=mode==='gray';
+  /* ton eğrisi önceden hesaplanır (L 0..1023) */
+  const F=new Float32Array(1024),G=new Float32Array(1024);
+  for(let i=0;i<1024;i++){const L=i/1023;let t=(L-lo)/span;t=t<0?0:t>1?1:t;const f=t*t*(3-2*t);F[i]=f;G[i]=L>=.999?0:(1-f)/(1-L)}
+  for(let i=0;i<d.length;i+=4){
+    let r=d[i]/Math.max(bd[i],40),g=d[i+1]/Math.max(bd[i+1],40),b=d[i+2]/Math.max(bd[i+2],40);
+    r=r>1?1:r;g=g>1?1:g;b=b>1?1:b;
+    const k=Math.round((.299*r+.587*g+.114*b)*1023);
+    if(gray){const v=F[k]*255;d[i]=d[i+1]=d[i+2]=v}
+    else{const m=G[k];d[i]=255*(1-(1-r)*m);d[i+1]=255*(1-(1-g)*m);d[i+2]=255*(1-(1-b)*m)}
+  }
+}
+
+function process(src,w,h,rot,maxSide,mode,clean){
+  const s=Math.min(1,maxSide/Math.max(w,h));
+  const base=shrink(src,w,h,w*s,h*s);
+  const sw=rot%180?base.height:base.width,sh=rot%180?base.width:base.height;
+  const c=canvas(sw,sh),x=c.getContext('2d',{willReadFrequently:true});
+  x.fillStyle='#fff';x.fillRect(0,0,sw,sh);
+  x.translate(sw/2,sh/2);x.rotate(rot*Math.PI/180);x.drawImage(base,-base.width/2,-base.height/2);x.setTransform(1,0,0,1,0,0);
+  const img=x.getImageData(0,0,sw,sh),d=img.data;
+  if(clean)cleanPage(c,sw,sh,d,mode);
+  else{
+    const L=lumOf(d),lo=pct(L,.005),hi=Math.max(lo+40,pct(L,.995)),k=255/(hi-lo);
+    if(mode==='gray')for(let i=0,j=0;i<d.length;i+=4,j++){const v=(L[j]-lo)*k;d[i]=d[i+1]=d[i+2]=v}
+    else for(let i=0;i<d.length;i+=4){d[i]=(d[i]-lo)*k;d[i+1]=(d[i+1]-lo)*k;d[i+2]=(d[i+2]-lo)*k}
+  }
+  x.putImageData(img,0,0);
+  return c;
+}
+
+/* --- liste --- */
+function addFiles(list){
+  const fs=[...list].filter(f=>f.type.startsWith('image/')||/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
+  for(const f of fs)items.push({id:++uid,file:f,name:f.name,rot:0,base:null,view:null,err:false});
+  stale();render();queueThumbs();
+}
+let thumbing=false;
+async function queueThumbs(){
+  if(thumbing)return;thumbing=true;
+  for(const it of items){
+    if(it.base||it.err||!items.includes(it))continue;
+    try{const b=await load(it.file);it.base=shrink(b.src,b.w,b.h,b.w*Math.min(1,520/Math.max(b.w,b.h)),b.h*Math.min(1,520/Math.max(b.w,b.h)));b.close();drawThumb(it)}
+    catch(e){it.err=true;render()}
+    await new Promise(r=>setTimeout(r,0));
+  }
+  thumbing=false;
+  if(items.some(i=>!i.base&&!i.err))queueThumbs();
+}
+function drawThumb(it){if(!it.base)return;it.view=process(it.base,it.base.width,it.base.height,it.rot,520,S.mode,S.clean);const pv=document.querySelector(`[data-id="${it.id}"] .pv`);if(pv)mountView(pv,it)}
+function mountView(pv,it){pv.querySelector('canvas,.wait')?.remove();if(it.view)pv.appendChild(it.view);else{const s=document.createElement('span');s.className='wait';s.textContent=it.err?'Açılamadı':'Hazırlanıyor…';pv.appendChild(s)}}
+async function refreshThumbs(){for(const it of items){drawThumb(it);await new Promise(r=>setTimeout(r,0))}}
+
+function render(){
+  const n=items.length;
+  $('#empty').hidden=n>0;$('#grid').hidden=n===0;$('#go').disabled=n===0||busy;
+  $('#cnt').textContent=n?`${n} sayfa`:'Sayfalar';
+  for(const b of ['#sortName','#rotAll','#clear'])$(b).disabled=n===0||busy;
+  $('#grid').innerHTML=items.map((it,i)=>`<div class="card" draggable="true" data-id="${it.id}">
+    <div class="pv"><span class="no">${i+1}</span></div>
+    <div class="nm" title="${esc(it.name)}">${it.err?'Bu dosya açılamadı · ':''}${esc(it.name)}</div>
+    <div class="acts">
+      <button type="button" data-a="l" aria-label="Öne al" ${i===0?'disabled':''}>←</button>
+      <button type="button" data-a="r" aria-label="Sona al" ${i===n-1?'disabled':''}>→</button>
+      <button type="button" data-a="t" aria-label="90 derece döndür">↻</button>
+      <button type="button" data-a="x" aria-label="Sil">×</button>
+    </div></div>`).join('');
+  for(const it of items)mountView(document.querySelector(`[data-id="${it.id}"] .pv`),it);
+}
+const idx=id=>items.findIndex(i=>i.id===id);
+$('#grid').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]');if(!b||busy)return;
+  const i=idx(+b.closest('.card').dataset.id),a=b.dataset.a;if(i<0)return;
+  if(a==='l'&&i>0)[items[i-1],items[i]]=[items[i],items[i-1]];
+  if(a==='r'&&i<items.length-1)[items[i+1],items[i]]=[items[i],items[i+1]];
+  if(a==='x')items.splice(i,1);
+  if(a==='t'){items[i].rot=(items[i].rot+90)%360;drawThumb(items[i]);stale();return}
+  stale();render();
+});
+let dragId=null;
+$('#grid').addEventListener('dragstart',e=>{const c=e.target.closest('.card');if(!c)return;dragId=+c.dataset.id;c.classList.add('drag');e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',String(dragId))}catch(_){}});
+$('#grid').addEventListener('dragend',()=>{dragId=null;document.querySelectorAll('.card.drag,.card.over').forEach(c=>c.classList.remove('drag','over'))});
+$('#grid').addEventListener('dragover',e=>{const c=e.target.closest('.card');if(dragId==null||!c)return;e.preventDefault();document.querySelectorAll('.card.over').forEach(x=>x!==c&&x.classList.remove('over'));c.classList.add('over')});
+$('#grid').addEventListener('drop',e=>{const c=e.target.closest('.card');if(dragId==null||!c)return;e.preventDefault();
+  const from=idx(dragId),to=idx(+c.dataset.id);if(from<0||to<0||from===to)return;const[m]=items.splice(from,1);items.splice(to,0,m);stale();render()});
+
+$('#sortName').onclick=()=>{items.sort((a,b)=>a.name.localeCompare(b.name,'tr',{numeric:true}));stale();render()};
+$('#rotAll').onclick=()=>{for(const it of items)it.rot=(it.rot+90)%360;stale();refreshThumbs()};
+let clearArm=0;
+$('#clear').onclick=()=>{const b=$('#clear');if(Date.now()-clearArm<3000){items=[];stale();render();b.textContent='Tümünü temizle';clearArm=0}else{clearArm=Date.now();b.textContent='Emin misin? Tekrar bas';setTimeout(()=>{if(clearArm&&Date.now()-clearArm>=3000){b.textContent='Tümünü temizle';clearArm=0}},3100)}};
+$('#cam').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+$('#pick').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+for(const z of [document.body]){
+  z.addEventListener('dragover',e=>{if(dragId!=null||!e.dataTransfer.types.includes('Files'))return;e.preventDefault();$('#empty').classList.add('over')});
+  z.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('#empty').classList.remove('over')});
+  z.addEventListener('drop',e=>{if(dragId!=null||!e.dataTransfer.files.length)return;e.preventDefault();$('#empty').classList.remove('over');addFiles(e.dataTransfer.files)});
+}
+
+/* --- PDF yazıcı (JPEG sayfalar, DCTDecode) --- */
+function makePdf(pages,mode){
+  const enc=new TextEncoder(),parts=[],offs=[];let len=0;
+  const w=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);len+=b.length};
+  const obj=(n,f)=>{offs[n]=len;w(`${n} 0 obj\n`);f();w('\nendobj\n')};
+  const f2=v=>(Math.round(v*100)/100).toString();
+  w(new Uint8Array([37,80,68,70,45,49,46,52,10,37,226,227,207,211,10]));
+  const n=pages.length;
+  obj(1,()=>w('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2,()=>w(`<< /Type /Pages /Kids [${pages.map((_,i)=>`${3+3*i} 0 R`).join(' ')}] /Count ${n} >>`));
+  pages.forEach((p,i)=>{
+    let PW,PH,x=0,y=0,dw,dh;
+    if(mode==='a4'){const land=p.w>p.h;PW=land?841.89:595.28;PH=land?595.28:841.89;const s=Math.min(PW/p.w,PH/p.h);dw=p.w*s;dh=p.h*s;x=(PW-dw)/2;y=(PH-dh)/2}
+    else{PW=595.28;PH=PW*p.h/p.w;dw=PW;dh=PH}
+    const cs=`q ${f2(dw)} 0 0 ${f2(dh)} ${f2(x)} ${f2(y)} cm /Im0 Do Q`;
+    const P=3+3*i;
+    obj(P,()=>w(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f2(PW)} ${f2(PH)}] /Resources << /XObject << /Im0 ${P+2} 0 R >> >> /Contents ${P+1} 0 R >>`));
+    obj(P+1,()=>w(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
+    obj(P+2,()=>{w(`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpg.length} >>\nstream\n`);w(p.jpg);w('\nendstream')});
+  });
+  const size=3+3*n,xref=len;
+  let t=`xref\n0 ${size}\n0000000000 65535 f \n`;for(let i=1;i<size;i++)t+=String(offs[i]).padStart(10,'0')+' 00000 n \n';
+  w(t+`trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(parts,{type:'application/pdf'});
+}
+const mb=b=>b>=1048576?(b/1048576).toFixed(1).replace('.',',')+' MB':Math.round(b/1024)+' KB';
+
+$('#go').onclick=async()=>{
+  if(busy||!items.length)return;busy=true;render();stale();
+  $('#prog').hidden=false;const bar=$('#barI'),pt=$('#progT');
+  const pages=[],list=items.filter(i=>!i.err);let raw=0;
+  try{
+    for(let k=0;k<list.length;k++){
+      pt.textContent=`Sayfa ${k+1} / ${list.length} işleniyor…`;bar.style.width=(k/list.length*100)+'%';
+      await new Promise(r=>setTimeout(r,0));
+      const it=list[k];raw+=it.file.size;
+      const b=await load(it.file);const c=process(b.src,b.w,b.h,it.rot,S.maxW,S.mode,S.clean);b.close();
+      const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',S.q/100));
+      pages.push({w:c.width,h:c.height,jpg:new Uint8Array(await blob.arrayBuffer())});c.width=c.height=1;
+    }
+    bar.style.width='100%';pt.textContent='PDF hazırlanıyor…';
+    pdfBlob=makePdf(pages,S.page);
+    $('#resT').innerHTML=`<b>${pages.length}</b> sayfa · <b>${mb(pdfBlob.size)}</b> <span class="hint">(fotoğraflar toplam ${mb(raw)})</span>`;
+    $('#res').hidden=false;$('#saveMsg').textContent='';
+    $('#save').hidden=false;
+    $('#prog').hidden=true;
+  }catch(e){pt.textContent='Bir sorun çıktı: '+(e&&e.message?e.message:e)+'. Çözünürlüğü düşürüp tekrar dene.'}
+  busy=false;render();
+};
+/* Claude'un indirme özelliğini bekle (sayfa açılırken geç yüklenebilir) */
+async function getDl(){
+  if(dl)return dl;
+  for(let i=0;i<30&&!inClaude();i++)await new Promise(r=>setTimeout(r,100));
+  if(!inClaude())return null;
+  try{dl=await window.claude.use('downloads')}catch(e){dl=null}
+  return dl;
+}
+const framed=(()=>{try{return window.top!==window}catch(e){return true}})();
+$('#save').onclick=async()=>{
+  if(!pdfBlob)return;const m=$('#saveMsg');m.textContent='';
+  const d=(inClaude()||framed)?await getDl():null;
+  if(d){
+    try{const r=await d.save({filename:fileName(),data:pdfBlob});m.textContent=r&&r.status==='delivered'?'Gönderildi.':'İndirildi.'}
+    catch(e){const c=e&&e.code;m.textContent=c==='declined'?'İndirme iptal edildi.':c==='rate_limited'?'Az önce bir indirme penceresi açıldı; biraz bekleyip tekrar bas.':c==='host_unavailable'?'Bu uygulama dosya kaydedemiyor; sayfayı tarayıcıda ya da bilgisayarda aç.':'İndirme yapılamadı ('+(c||'bilinmeyen hata')+').'}
+    return;
+  }
+  /* Claude dışında (kendi sitende): tarayıcının normal indirmesi */
+  const u=URL.createObjectURL(pdfBlob),el=document.createElement('a');el.href=u;el.download=fileName();document.body.appendChild(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+  m.textContent=framed?'İndirme başlamadıysa sayfayı tarayıcıda ayrı açıp tekrar dene.':'İndirildi.';
+};
+setTimeout(()=>{getDl()},0);
+
+render();
+}
+</script>
+</body>
+</html>
