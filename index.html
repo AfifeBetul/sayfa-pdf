@@ -276,6 +276,14 @@ function cropPage(c){
   while(sp){const j=st[--sp],y=(j/W)|0,xx=j-y*W;
     for(let dy=-1;dy<=1;dy++){const y2=y+dy;if(y2<0||y2>=H)continue;
       for(let dx=-1;dx<=1;dx++){const x2=xx+dx;if(x2<0||x2>=W)continue;push(y2*W+x2)}}}
+  /* telin çevresindeki gri gölge: silinen alandan açık gri (renksiz, beyaz olmayan) piksellere yayıl */
+  const soft=new Uint8Array(n);
+  for(let i=0,j=0;j<n;i+=4,j++)soft[j]=lum[j]<250&&Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2])<45?1:0;
+  for(let j=0;j<n;j++)if(rem[j])st[sp++]=j;
+  while(sp){const j=st[--sp],y=(j/W)|0,xx=j-y*W;
+    for(let dy=-1;dy<=1;dy++){const y2=y+dy;if(y2<0||y2>=H)continue;
+      for(let dx=-1;dx<=1;dx++){const x2=xx+dx;if(x2<0||x2>=W)continue;const k=y2*W+x2;
+        if(!rem[k]&&soft[k]&&lum[k]>=150){rem[k]=1;st[sp++]=k}}}}
   const gone=dilate(rem,W,H,Math.max(2,Math.round(Math.max(W,H)/200)));
   for(let i=0,j=0;j<n;i+=4,j++)if(gone[j]){d[i]=d[i+1]=d[i+2]=255;lum[j]=255}
   x.putImageData(img,0,0);
