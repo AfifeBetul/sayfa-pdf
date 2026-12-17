@@ -222,17 +222,31 @@ function cleanPage(c,sw,sh,d,mode){
   si.data.set(A);sx.putImageData(si,0,0);
   const bc=canvas(sw,sh),bx=bc.getContext('2d',{willReadFrequently:true});bx.imageSmoothingQuality='high';bx.drawImage(sc,0,0,sw,sh);
   const bd=bx.getImageData(0,0,sw,sh).data;bc.width=bc.height=1;
-  const lo=.45,hi=.92,span=hi-lo,gray=mode==='gray';
-  /* ton eğrisi önceden hesaplanır (L 0..1023) */
-  const F=new Float32Array(1024),G=new Float32Array(1024);
-  for(let i=0;i<1024;i++){const L=i/1023;let t=(L-lo)/span;t=t<0?0:t>1?1:t;const f=t*t*(3-2*t);F[i]=f;G[i]=L>=.999?0:(1-f)/(1-L)}
-  for(let i=0;i<d.length;i+=4){
-    let r=d[i]/Math.max(bd[i],40),g=d[i+1]/Math.max(bd[i+1],40),b=d[i+2]/Math.max(bd[i+2],40);
-    r=r>1?1:r;g=g>1?1:g;b=b>1?1:b;
-    const k=Math.round((.299*r+.587*g+.114*b)*1023);
-    if(gray){const v=F[k]*255;d[i]=d[i+1]=d[i+2]=v}
-    else{const m=G[k];d[i]=255*(1-(1-r)*m);d[i+1]=255*(1-(1-g)*m);d[i+2]=255*(1-(1-b)*m)}
-  }
+  /* Ton eğrileri: koyu mürekkebin hemen yanındaki pikseller (ince çizgiler, parantezler, harf kenarları)
+     yumuşak eğriyle korunur; mürekkepten uzaktaki gri soluk izler (arkadan geçen yazı, lekeler)
+     sert eğriyle beyaza gider. Renkli baskı her yerde yumuşak eğriyle korunur. */
+  const NL=.36,NH=.74,CL=.42,CH=.92,SEED=.78,gray=mode==='gray';
+  const sm=(L,lo,hi)=>{let t=(L-lo)/(hi-lo);t=t<0?0:t>1?1:t;return t*t*(3-2*t)};
+  const FN=new Float32Array(1024),FC=new Float32Array(1024);
+  for(let i=0;i<1024;i++){FN[i]=sm(i/1023,NL,NH);FC[i]=sm(i/1023,CL,CH)}
+  const n=sw*sh,K=new Uint16Array(n),seed=new Uint8Array(n),sk=Math.round(SEED*1023);
+  const nrm=(i,j)=>{let v=d[i+j]/Math.max(bd[i+j],40);return v>1?1:v};
+  for(let i=0,j=0;j<n;i+=4,j++){const k=Math.round((.299*nrm(i,0)+.587*nrm(i,1)+.114*nrm(i,2))*1023);K[j]=k;seed[j]=k<sk?1:0}
+  /* mürekkep maskesini birkaç piksel genişlet */
+  const R=Math.max(1,Math.round(Math.max(sw,sh)/1000)),tmp=new Uint8Array(n),keep=new Uint8Array(n);
+  for(let y=0;y<sh;y++){const o=y*sw;let run=-1e9;
+    for(let x=0;x<sw;x++){if(seed[o+x])run=x;tmp[o+x]=x-run<=R?1:0}
+    run=1e9;for(let x=sw-1;x>=0;x--){if(seed[o+x])run=x;if(run-x<=R)tmp[o+x]=1}}
+  for(let x=0;x<sw;x++){let run=-1e9;
+    for(let y=0;y<sh;y++){if(tmp[y*sw+x])run=y;keep[y*sw+x]=y-run<=R?1:0}
+    run=1e9;for(let y=sh-1;y>=0;y--){if(tmp[y*sw+x])run=y;if(run-y<=R)keep[y*sw+x]=1}}
+  for(let i=0,j=0;j<n;i+=4,j++){
+    const r=nrm(i,0),g=nrm(i,1),b=nrm(i,2),k=K[j],L=k/1023;
+    let f;
+    if(keep[j])f=FC[k];
+    else{const mx=r>g?(r>b?r:b):(g>b?g:b),mn=r<g?(r<b?r:b):(g<b?g:b);let w=(mx-mn-.07)/.13;w=w<0?0:w>1?1:w;f=FN[k]+(FC[k]-FN[k])*w}
+    if(gray){const v=f*255;d[i]=d[i+1]=d[i+2]=v}
+    else{const m=L>=.999?0:(1-f)/(1-L);d[i]=255*(1-(1-r)*m);d[i+1]=255*(1-(1-g)*m);d[i+2]=255*(1-(1-b)*m)}  }
 }
 
 function process(src,w,h,rot,maxSide,mode,clean){
